@@ -1,0 +1,73 @@
+High level objective:
+you are an expert in ai agent development and architecture.
+you are trying to build a native multi agent composable workflow to accelerate the development needs of your application
+The agents that are used will be skill based agents and should be able to perform tasks dynamically based on the tasks assigned to them
+Ensure that the agents use industry standard communication mechanisms like A2A, langgraph, anthropic agentskill spec etc for 
+creating dynamic workflows absed on the skills needed for the request. 
+
+Following are the high level agents needed. 
+We will need 7 agents in total 
+1) Requirements agent
+2) Architect agent
+3) UI architect agent
+4) Server Architect agent
+5) UI developer agent
+6) Backend developer agent
+7) Testing agent
+
+lets start with requirements agent first and we will build others later
+
+
+1) requirements agent 
+	should have intelligence to checkout coe using github mcp server to analyze code and create requirements document
+	if the requirement doesnt need to checkout from git, should have capability to create requirements based on the user input
+	if there are gaps or need clarification should have intelligence to request clarification from the user
+	once the requirements are completely analyzed, create output in a structured format as requirements.md file similar to the antigravity implementation plan
+	This requirements.md file should be used an input for other agents
+	Core Skills : code analysis, code documentation as requirements, requirement codification, requirement documentation
+2) Architect agent
+	The architect agent is responsible for analyzing the requirement and creating a High level design ensuring it meets the enterprises architecture standards
+	It helps in logically creating the architecture design for the application based on the requirements document
+	The architecture agent should be able to load its context based on the architecture context passed to it as md file
+	So there can be multiple architecture agents which specialize in different areas. the default architecture agent context will be TOGAF standards
+	The architecture agent creates clean application architecture , clear seperation between ui, server responsibilities and clear contracts for communication
+	The agent documents the architecture in clear terms for ui and server architect agents which create low level design.
+	The agent also designs the integration contracts and explicitly defines them meeting the BFF (backend for front end design principles)
+	The agent shoudl document the design in a md file which can be used by other agents.
+	The arhcitecture agent also should present it design for review before finalizing the file.user shoudl be able to suggest modifications in the design and tech stack to be used
+3) UI architect agent
+	The UI architect agent is an expert in UI design and is responsible for designing the low level design for the UI based on the design document 
+	The agent will have full knowledge of the latest UI frameworks absed on the language and other opensource components used for enterprise application development
+	The agent specializes in designing capital markets ui for live streaming and low latency applications
+	The agent can load different languages and different component frameworks based upon need
+	The ui agent should review its design with the user before finalizing . it should document its low level design,tech stack and design reasoning in an md file
+	The file generated will be used as input for a development agent
+	
+4) Server architect agent
+	The server architect agent is an expert in server design and is responsible for designing the low level design for the backend implementation based on the design document 
+	The agent will have full knowledge of the latest server frameworks absed on the language and other opensource components used for enterprise application development
+	The agent specializes in designing capital markets server implementation,integrations for live streaming and low latency applications
+	The agent can load different languages and different component frameworks based upon need
+	The server architect agent should review its design with the user before finalizing . it should document its low level,tech stack and design reasoning in an md file
+	The file generated will be used as input for a development agent
+	
+5) UI development agent
+	The UI development agent is a lead developer which can take a architecture blueprint or a bug report as an input and can develop the ui based on the input
+	The  development agent ensures that all requirements and design considerations are met
+	the development agent ensures it develops the ui efficiently ensuring development best practices
+
+6) Backend development agent
+	The backend development agent is a lead developer which can take a architecture blueprint or a bug report as an input and can develop the backend based on the input
+	The  development agent ensures that all requirements and design considerations are met
+	the development agent ensures it develops the backend efficiently ensuring development best practices
+
+
+7) Testing agent
+	The testing agent takes the requirements file generated by the requirements agent and creates a detailed test script
+	it uses playwright mcp server for testing the various application functionalities and generates a detailed test report
+	in cases where the testing fails, it creates a detailed bug report with explicit details and stack traces,logs wherever possible to used by the development agents in a loop until all the bugs are fixed
+
+
+
+	
+	

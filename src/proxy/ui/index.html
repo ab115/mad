@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAD Swarm — Debug Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:        #0d0f14;
+      --surface:   #161923;
+      --surface2:  #1e2432;
+      --border:    #2a3040;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --lead:      #818cf8;
+      --req:       #34d399;
+      --arch:      #f59e0b;
+      --tool:      #a78bfa;
+      --system:    #60a5fa;
+      --error:     #f87171;
+      --success:   #4ade80;
+      --warn:      #fb923c;
+      --accent:    #6366f1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 52px 1fr;
+      overflow: hidden;
+    }
+
+    /* ── Top Bar ─────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+    }
+    header .logo { font-weight: 700; font-size: 15px; letter-spacing: .5px; color: var(--text); }
+    header .logo span { color: var(--lead); }
+    header .badge {
+      font-size: 11px; font-weight: 600;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 4px; padding: 2px 8px; color: var(--muted);
+    }
+    header .ws-indicator {
+      margin-left: auto; display: flex; align-items: center; gap: 6px;
+      font-size: 12px; color: var(--muted);
+    }
+    .ws-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--error); transition: background .3s;
+    }
+    .ws-dot.connected { background: var(--success); box-shadow: 0 0 6px var(--success); }
+
+    /* ── Main Layout ─────────────────────────────────── */
+    main {
+      display: grid;
+      grid-template-columns: 220px 1fr 340px;
+      grid-template-rows: 1fr;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar — Sessions ──────────────────────────── */
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .sidebar-header {
+      padding: 14px 16px 10px;
+      font-size: 11px; font-weight: 600; letter-spacing: 1px;
+      color: var(--muted); text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    #session-list { flex: 1; overflow-y: auto; padding: 8px 0; }
+    .session-item {
+      padding: 10px 16px; cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: background .15s, border-color .15s;
+      font-size: 13px;
+    }
+    .session-item:hover { background: var(--surface2); }
+    .session-item.active { background: var(--surface2); border-left-color: var(--accent); }
+    .session-item .sid { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); }
+    .session-item .phase { font-size: 12px; font-weight: 500; }
+    .session-item .phase.interrupted { color: var(--warn); }
+    .session-item .phase.done { color: var(--success); }
+    #refresh-sessions { cursor: pointer; font-size: 13px; background: none; border: none; color: var(--muted); }
+    #refresh-sessions:hover { color: var(--text); }
+
+    /* ── Centre — Feed + HITL ────────────────────────── */
+    .centre {
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* HITL Banner */
+    #hitl-banner {
+      display: none;
+      background: linear-gradient(90deg, #7c3aed22, #7c3aed11);
+      border-bottom: 1px solid #7c3aed55;
+      padding: 14px 20px;
+      animation: pulse-border 2s ease-in-out infinite;
+    }
+    @keyframes pulse-border {
+      0%,100% { border-color: #7c3aed55; }
+      50% { border-color: #7c3aed; }
+    }
+    #hitl-banner h3 { font-size: 13px; font-weight: 600; color: var(--lead); margin-bottom: 8px; }
+    #hitl-question { font-size: 13px; color: var(--text); margin-bottom: 12px; line-height: 1.5; white-space: pre-wrap; }
+    .hitl-actions { display: flex; gap: 10px; }
+    .hitl-actions textarea {
+      flex: 1; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); font-family: 'Inter', sans-serif; font-size: 13px;
+      border-radius: 6px; padding: 8px 12px; resize: vertical; min-height: 60px;
+    }
+    .hitl-actions textarea:focus { outline: none; border-color: var(--accent); }
+    .btn {
+      padding: 8px 18px; border: none; border-radius: 6px;
+      font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s;
+    }
+    .btn-approve {
+      background: var(--accent); color: white;
+    }
+    .btn-approve:hover { background: #4f46e5; }
+    .btn-clarify {
+      background: var(--surface2); color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-clarify:hover { border-color: var(--accent); }
+    .btn-danger {
+      background: #7f1d1d22; color: var(--error);
+      border: 1px solid #7f1d1d55;
+    }
+
+    /* Live Feed */
+    .feed-header {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px; font-weight: 600; letter-spacing: 1px;
+      color: var(--muted); text-transform: uppercase;
+      display: flex; align-items: center; gap: 12px;
+    }
+    #feed-thread-label { color: var(--text); font-weight: 500; font-size: 12px; text-transform: none; }
+    #auto-scroll-toggle {
+      margin-left: auto; font-size: 11px; cursor: pointer;
+      color: var(--muted); display: flex; align-items: center; gap: 5px;
+    }
+
+    #event-feed {
+      flex: 1; overflow-y: auto; padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    #event-feed::-webkit-scrollbar { width: 4px; }
+    #event-feed::-webkit-scrollbar-track { background: transparent; }
+    #event-feed::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .event-row {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 7px 10px; border-radius: 6px;
+      transition: background .1s;
+      font-size: 13px; line-height: 1.45;
+    }
+    .event-row:hover { background: var(--surface2); }
+    .event-time { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); min-width: 60px; padding-top: 2px; }
+    .event-icon { min-width: 22px; font-size: 14px; }
+    .event-body { flex: 1; }
+    .event-agent { font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+    .event-content { color: var(--text); white-space: pre-wrap; word-break: break-word; }
+    .event-tool-call { background: #3730a344; border: 1px solid #3730a366; border-radius: 4px; padding: 4px 8px; font-family: 'JetBrains Mono', monospace; font-size: 11px; margin-top: 4px; color: var(--tool); }
+
+    /* Agent colours */
+    .agent-lead { color: var(--lead); }
+    .agent-requirements { color: var(--req); }
+    .agent-architect { color: var(--arch); }
+    .agent-tool { color: var(--tool); }
+    .agent-system { color: var(--system); }
+
+    /* ── Right Panel ─────────────────────────────────── */
+    .right-panel {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .panel-tabs {
+      display: flex; border-bottom: 1px solid var(--border);
+    }
+    .tab {
+      flex: 1; padding: 12px 8px; font-size: 12px; font-weight: 600;
+      text-align: center; cursor: pointer; color: var(--muted);
+      border-bottom: 2px solid transparent; transition: all .15s;
+    }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .tab-content { display: none; flex: 1; overflow-y: auto; padding: 14px; }
+    .tab-content.active { display: flex; flex-direction: column; gap: 10px; }
+
+    /* Artifacts */
+    .artifact-card {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden;
+    }
+    .artifact-card-header {
+      padding: 8px 12px; font-size: 12px; font-weight: 600;
+      background: var(--bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .artifact-card-body {
+      padding: 10px 12px; font-family: 'JetBrains Mono', monospace;
+      font-size: 11px; line-height: 1.6; color: var(--muted);
+      max-height: 280px; overflow-y: auto; white-space: pre-wrap;
+    }
+
+    /* State Inspector */
+    .state-row { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+    .state-key { color: var(--muted); min-width: 110px; font-weight: 500; }
+    .state-val { color: var(--text); font-family: 'JetBrains Mono', monospace; word-break: break-all; }
+
+    /* Graph Topology */
+    #topology-svg { width: 100%; overflow: visible; }
+
+    /* Empty states */
+    .empty-state {
+      text-align: center; padding: 40px 20px;
+      color: var(--muted); font-size: 13px;
+    }
+    .empty-state .icon { font-size: 36px; margin-bottom: 12px; }
+
+    /* Scrollbar global */
+    * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+    /* Fade in animation */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .event-row { animation: fadeIn .2s ease; }
+  </style>
+</head>
+<body>
+
+<!-- ── Top Bar ── -->
+<header>
+  <div class="logo">MAD <span>Swarm</span> Debug</div>
+  <div class="badge">Phase 1 — Requirements</div>
+  <div class="ws-indicator">
+    <div class="ws-dot" id="ws-dot"></div>
+    <span id="ws-status">Connecting…</span>
+  </div>
+</header>
+
+<main>
+  <!-- ── Sessions Sidebar ── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      Sessions
+      <button id="refresh-sessions" title="Refresh">↻</button>
+    </div>
+    <div id="session-list">
+      <div class="empty-state"><div class="icon">🔌</div>No sessions yet.</div>
+    </div>
+  </aside>
+
+  <!-- ── Centre: HITL + Live Feed ── -->
+  <section class="centre">
+    <!-- Human-in-the-Loop Banner -->
+    <div id="hitl-banner">
+      <h3>⏸ Human Verification Required</h3>
+      <div id="hitl-question"></div>
+      <div class="hitl-actions">
+        <textarea id="clarification-input" placeholder="Optional: type your clarification or answer here…"></textarea>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="btn btn-approve" onclick="approveResume()">▶ Approve & Resume</button>
+          <button class="btn btn-clarify" onclick="submitClarification()">💬 Send Clarification</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Feed Header -->
+    <div class="feed-header">
+      Live Agent Feed
+      <span id="feed-thread-label">— no session selected —</span>
+      <label id="auto-scroll-toggle">
+        <input type="checkbox" id="auto-scroll" checked style="margin:0;cursor:pointer;">
+        Auto-scroll
+      </label>
+    </div>
+
+    <!-- Events -->
+    <div id="event-feed">
+      <div class="empty-state" id="feed-empty">
+        <div class="icon">🤖</div>
+        Start a swarm session to see live events.
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Right Panel ── -->
+  <aside class="right-panel">
+    <div class="panel-tabs">
+      <div class="tab active" onclick="switchTab('artifacts')">Artifacts</div>
+      <div class="tab" onclick="switchTab('state')">State</div>
+      <div class="tab" onclick="switchTab('graph')">Topology</div>
+    </div>
+
+    <!-- Artifacts -->
+    <div class="tab-content active" id="tab-artifacts">
+      <div class="empty-state"><div class="icon">📄</div>No artifacts generated yet.</div>
+    </div>
+
+    <!-- State Inspector -->
+    <div class="tab-content" id="tab-state">
+      <div class="empty-state"><div class="icon">🔍</div>Select a session to inspect state.</div>
+    </div>
+
+    <!-- Graph Topology -->
+    <div class="tab-content" id="tab-graph">
+      <svg id="topology-svg" height="320" viewBox="0 0 280 320">
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L8,3 z" fill="#4f5a72"/>
+          </marker>
+        </defs>
+        <!-- drawn by buildTopology() -->
+      </svg>
+      <p style="font-size:11px;color:var(--muted);margin-top:8px;">Auto-discovered from <code>main_graph.py</code></p>
+    </div>
+  </aside>
+</main>
+
+<script>
+// ────────────────────────────────────────────────────────────────
+// State
+// ────────────────────────────────────────────────────────────────
+let ws = null;
+let activeThread = null;
+let autoScroll = true;
+let allSessions = {};
+
+document.getElementById('auto-scroll').addEventListener('change', e => {
+  autoScroll = e.target.checked;
+});
+
+// ────────────────────────────────────────────────────────────────
+// WebSocket Connection
+// ────────────────────────────────────────────────────────────────
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/debug/ws`);
+
+  ws.onopen = () => {
+    setWS(true);
+  };
+  ws.onclose = () => {
+    setWS(false);
+    setTimeout(connectWS, 3000);  // auto-reconnect
+  };
+  ws.onerror = () => setWS(false);
+
+  ws.onmessage = e => {
+    const event = JSON.parse(e.data);
+    if (event.type === 'ping') return;
+    handleEvent(event);
+  };
+}
+
+function setWS(connected) {
+  document.getElementById('ws-dot').className = 'ws-dot' + (connected ? ' connected' : '');
+  document.getElementById('ws-status').textContent = connected ? 'Live' : 'Reconnecting…';
+}
+
+// ────────────────────────────────────────────────────────────────
+// Event Handlers
+// ────────────────────────────────────────────────────────────────
+function handleEvent(event) {
+  appendEventRow(event);
+
+  const tid = event.thread_id || activeThread;
+
+  if (event.type === 'interrupted') {
+    showHITL(event);
+    refreshSessions();
+  }
+  if (['resumed', 'clarification_submitted'].includes(event.type)) {
+    hideHITL();
+  }
+  if (event.type === 'state_updated' && tid) {
+    refreshState(tid);
+    refreshArtifacts(tid);
+    refreshSessions();
+  }
+  if (event.type === 'artifact_updated') {
+    if (tid) refreshArtifacts(tid);
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+// Live Feed
+// ────────────────────────────────────────────────────────────────
+const AGENT_META = {
+  lead:         { label: 'Lead',         icon: '🎯', cls: 'agent-lead' },
+  requirements: { label: 'Requirements', icon: '📋', cls: 'agent-requirements' },
+  architect:    { label: 'Architect',    icon: '🏗',  cls: 'agent-architect' },
+  tool:         { label: 'Tool',         icon: '🔧', cls: 'agent-tool' },
+  system:       { label: 'System',       icon: '⚙️', cls: 'agent-system' },
+  llm_request:  { label: 'LLM',          icon: '🤖', cls: 'agent-system' },
+  interrupted:  { label: 'Paused',       icon: '⏸', cls: 'agent-system' },
+  resumed:      { label: 'Resumed',      icon: '▶️', cls: 'agent-system' },
+  clarification_submitted: { label: 'Clarification', icon: '💬', cls: 'agent-system' },
+  artifact_updated: { label: 'Artifact',  icon: '📄', cls: 'agent-requirements' },
+};
+
+function appendEventRow(event) {
+  const feed = document.getElementById('event-feed');
+  const empty = document.getElementById('feed-empty');
+  if (empty) empty.remove();
+
+  const meta = AGENT_META[event.type] || AGENT_META[event.node] || AGENT_META[event.agent] || { label: event.node || event.type, icon: '•', cls: 'agent-system' };
+  const time = new Date(event.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  const row = document.createElement('div');
+  row.className = 'event-row';
+
+  let contentHtml = '';
+  switch (event.type) {
+    case 'agent_start':
+      contentHtml = `<div class="event-content">Node <strong>${event.node}</strong> started for phase: ${event.macro_phase || '?'}</div>`;
+      break;
+    case 'agent_end':
+      let msgHtml = '';
+      if (event.last_message) {
+        msgHtml = `<div class="event-content" style="margin-top:4px; font-family:'Inter'; color:var(--text);">${escapeHtml(truncate(event.last_message, 400))}</div>`;
+      }
+      contentHtml = `<div class="event-content" style="color:var(--muted)">Node <strong>${event.node}</strong> completed</div>${msgHtml}`;
+      if (event.tool_calls && event.tool_calls.length > 0) {
+        event.tool_calls.forEach(tc => {
+          contentHtml += `<div class="event-tool-call">→ ${tc.name}(${JSON.stringify(tc.args)})</div>`;
+        });
+      }
+      break;
+    case 'tool_result':
+      contentHtml = `<div class="event-content"><em>${event.tool_name}</em>: ${truncate(event.result, 200)}</div>`;
+      break;
+    case 'llm_request':
+      contentHtml = `<div class="event-content">→ ${event.model} · ${event.message_count} msgs · HTTP ${event.status}</div>`;
+      break;
+    case 'interrupted':
+      contentHtml = `<div class="event-content" style="color:var(--warn)"><strong>⏸ Interrupted</strong> — awaiting human verification</div>`;
+      break;
+    case 'artifact_updated':
+      contentHtml = `<div class="event-content">📄 <strong>${event.artifact_name}</strong> updated (${event.char_count || '?'} chars)</div>`;
+      break;
+    case 'clarification_submitted':
+      contentHtml = `<div class="event-content">💬 <strong>Clarification sent:</strong> ${truncate(event.clarification, 100)}</div>`;
+      break;
+    default:
+      contentHtml = `<div class="event-content">${JSON.stringify(event).slice(0, 200)}</div>`;
+  }
+
+  row.innerHTML = `
+    <span class="event-time">${time}</span>
+    <span class="event-icon">${meta.icon}</span>
+    <div class="event-body">
+      <div class="event-agent ${meta.cls}">${meta.label}</div>
+      ${contentHtml}
+    </div>
+  `;
+  feed.appendChild(row);
+
+  if (autoScroll) feed.scrollTop = feed.scrollHeight;
+}
+
+function truncate(str, max) {
+  if (!str) return '';
+  return str.length > max ? str.slice(0, max) + '…' : str;
+}
+
+// ────────────────────────────────────────────────────────────────
+// Session Manager
+// ────────────────────────────────────────────────────────────────
+async function refreshSessions() {
+  const res = await fetch('/debug/sessions');
+  allSessions = await res.json();
+  const list = document.getElementById('session-list');
+  list.innerHTML = '';
+  if (Object.keys(allSessions).length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="icon">🔌</div>No sessions yet.</div>';
+    return;
+  }
+  for (const [tid, info] of Object.entries(allSessions)) {
+    const el = document.createElement('div');
+    el.className = 'session-item' + (tid === activeThread ? ' active' : '');
+    el.innerHTML = `
+      <div class="sid">${tid.slice(0, 16)}…</div>
+      <div class="phase ${info.interrupted ? 'interrupted' : info.macro_phase === 'Architecture' ? 'done' : ''}">
+        ${info.interrupted ? '⏸ Interrupted' : info.macro_phase || 'Running'}
+      </div>
+    `;
+    el.onclick = () => selectSession(tid);
+    list.appendChild(el);
+  }
+}
+
+function selectSession(tid) {
+  activeThread = tid;
+  document.getElementById('feed-thread-label').textContent = `— ${tid}`;
+  refreshSessions();
+  refreshState(tid);
+  refreshArtifacts(tid);
+  const info = allSessions[tid];
+  if (info && info.interrupted) {
+    showHITL({ thread_id: tid, clarification_requested: info.clarification_requested });
+  } else {
+    hideHITL();
+  }
+}
+
+document.getElementById('refresh-sessions').onclick = refreshSessions;
+
+// ────────────────────────────────────────────────────────────────
+// State Inspector
+// ────────────────────────────────────────────────────────────────
+async function refreshState(tid) {
+  const res = await fetch(`/debug/state/${tid}`);
+  if (!res.ok) return;
+  const state = await res.json();
+  const tab = document.getElementById('tab-state');
+  tab.innerHTML = '';
+
+  const fields = [
+    ['Thread ID', tid],
+    ['Macro Phase', state.macro_phase || '—'],
+    ['Active Agent', state.active_agent || '—'],
+    ['Interrupted', state.interrupted ? '⏸ YES' : 'No'],
+    ['Clarification?', state.clarification_requested || '—'],
+    ['Message Count', state.messages?.length || 0],
+    ['Artifacts', Object.keys(state.artifacts || {}).join(', ') || '—'],
+  ];
+
+  for (const [k, v] of fields) {
+    const row = document.createElement('div');
+    row.className = 'state-row';
+    row.innerHTML = `<span class="state-key">${k}</span><span class="state-val">${v}</span>`;
+    tab.appendChild(row);
+  }
+
+  // Last 3 messages preview
+  const msgs = state.messages || [];
+  if (msgs.length) {
+    const h = document.createElement('div');
+    h.style = 'margin-top:10px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.8px;padding-bottom:6px;border-bottom:1px solid var(--border);';
+    h.textContent = 'Recent Messages';
+    tab.appendChild(h);
+    for (const m of msgs.slice(-3)) {
+      const el = document.createElement('div');
+      el.style = 'font-size:12px;padding:6px 0;border-bottom:1px solid var(--border);';
+      el.innerHTML = `<span style="color:var(--muted);font-size:11px;">${m.role}</span><br>${truncate(m.content || '(tool call)', 120)}`;
+      tab.appendChild(el);
+    }
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+// Artifact Inspector
+// ────────────────────────────────────────────────────────────────
+async function refreshArtifacts(tid) {
+  const res = await fetch(`/debug/state/${tid}`);
+  if (!res.ok) return;
+  const state = await res.json();
+  const tab = document.getElementById('tab-artifacts');
+  const artifacts = state.artifacts || {};
+  tab.innerHTML = '';
+
+  if (Object.keys(artifacts).length === 0) {
+    tab.innerHTML = '<div class="empty-state"><div class="icon">📄</div>No artifacts generated yet.</div>';
+    return;
+  }
+
+  for (const [name, content] of Object.entries(artifacts)) {
+    const card = document.createElement('div');
+    card.className = 'artifact-card';
+    card.innerHTML = `
+      <div class="artifact-card-header">
+        📄 ${name}
+        <span style="margin-left:auto;color:var(--muted);font-size:10px;">${(content||'').length} chars</span>
+      </div>
+      <div class="artifact-card-body">${escapeHtml(content || '').slice(0, 1200)}${(content||'').length > 1200 ? '\n… (truncated)' : ''}</div>
+    `;
+    tab.appendChild(card);
+  }
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ────────────────────────────────────────────────────────────────
+// Human-in-the-Loop
+// ────────────────────────────────────────────────────────────────
+function showHITL(event) {
+  const banner = document.getElementById('hitl-banner');
+  banner.style.display = 'block';
+  const q = event.clarification_requested || 'The swarm is paused and awaiting your approval to continue.';
+  document.getElementById('hitl-question').textContent = q;
+}
+function hideHITL() {
+  document.getElementById('hitl-banner').style.display = 'none';
+  document.getElementById('clarification-input').value = '';
+}
+
+async function approveResume() {
+  if (!activeThread) return alert('Select a session first.');
+  const r = await fetch(`/debug/resume/${activeThread}`, { method: 'POST' });
+  if (r.ok) hideHITL();
+}
+
+async function submitClarification() {
+  if (!activeThread) return alert('Select a session first.');
+  const text = document.getElementById('clarification-input').value.trim();
+  if (!text) return alert('Please type a clarification message.');
+  const r = await fetch(`/debug/clarify/${activeThread}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clarification: text }),
+  });
+  if (r.ok) hideHITL();
+}
+
+// ────────────────────────────────────────────────────────────────
+// Tabs
+// ────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const n = ['artifacts','state','graph'][i];
+    t.className = 'tab' + (n === name ? ' active' : '');
+  });
+  document.querySelectorAll('.tab-content').forEach(c => {
+    c.className = 'tab-content' + (c.id === `tab-${name}` ? ' active' : '');
+  });
+  if (name === 'graph') buildTopology();
+}
+
+// ────────────────────────────────────────────────────────────────
+// Graph Topology (static SVG)
+// ────────────────────────────────────────────────────────────────
+function buildTopology() {
+  const nodes = [
+    { id: 'START',        label: 'START',        x: 130, y: 20,  shape: 'circle', color: '#4ade80' },
+    { id: 'lead',         label: 'Lead',          x: 130, y: 80,  shape: 'rect',   color: '#818cf8' },
+    { id: 'lead_tools',   label: 'Lead Tools',    x: 240, y: 80,  shape: 'rect',   color: '#a78bfa' },
+    { id: 'requirements', label: 'Requirements',  x: 130, y: 170, shape: 'rect',   color: '#34d399' },
+    { id: 'req_tools',    label: 'Req Tools',     x: 240, y: 170, shape: 'rect',   color: '#a78bfa' },
+    { id: 'END',          label: 'END',           x: 130, y: 260, shape: 'circle', color: '#f87171' },
+  ];
+  const edges = [
+    ['START','lead'],
+    ['lead','lead_tools'],
+    ['lead_tools','lead'],
+    ['lead','requirements'],
+    ['requirements','req_tools'],
+    ['req_tools','requirements'],
+    ['requirements','lead'],
+    ['lead','END'],
+  ];
+
+  const svg = document.getElementById('topology-svg');
+  svg.innerHTML = `<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#4f5a72"/></marker></defs>`;
+
+  const pos = {};
+  nodes.forEach(n => pos[n.id] = { x: n.x, y: n.y });
+
+  // Draw edges
+  edges.forEach(([a, b]) => {
+    const pa = pos[a], pb = pos[b];
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', pa.x); line.setAttribute('y1', pa.y);
+    line.setAttribute('x2', pb.x); line.setAttribute('y2', pb.y);
+    line.setAttribute('stroke','#4f5a72'); line.setAttribute('stroke-width','1.5');
+    line.setAttribute('marker-end','url(#arr)');
+    svg.appendChild(line);
+  });
+
+  // Draw nodes
+  nodes.forEach(n => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    if (n.shape === 'circle') {
+      const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('cx', n.x); c.setAttribute('cy', n.y); c.setAttribute('r', 14);
+      c.setAttribute('fill', n.color + '33'); c.setAttribute('stroke', n.color); c.setAttribute('stroke-width','2');
+      g.appendChild(c);
+    } else {
+      const r = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      r.setAttribute('x', n.x - 50); r.setAttribute('y', n.y - 15);
+      r.setAttribute('width', 100); r.setAttribute('height', 30);
+      r.setAttribute('rx', 6); r.setAttribute('fill', n.color + '22');
+      r.setAttribute('stroke', n.color); r.setAttribute('stroke-width','1.5');
+      g.appendChild(r);
+    }
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x', n.x); t.setAttribute('y', n.y + 5);
+    t.setAttribute('text-anchor','middle'); t.setAttribute('fill', n.color);
+    t.setAttribute('font-size','11'); t.setAttribute('font-family','Inter,sans-serif');
+    t.setAttribute('font-weight','600');
+    t.textContent = n.label;
+    g.appendChild(t);
+    svg.appendChild(g);
+  });
+}
+
+// ────────────────────────────────────────────────────────────────
+// Init
+// ────────────────────────────────────────────────────────────────
+connectWS();
+refreshSessions();
+setInterval(refreshSessions, 10000);  // poll sessions every 10s
+</script>
+</body>
+</html>
